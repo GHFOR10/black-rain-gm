@@ -31,6 +31,7 @@ public class MainActivity extends Activity{
  class Game{
   float px=0,pz=6,yaw=0,pitch=0,hp=100;int ammo=12,mag=12,med=3,score=0,wave=1,kills=0;
   boolean started=false,over=false;float reloadT=0,fireCd=0,flash=0,hurtT=0,shake=0;
+  volatile float bloodX,bloodZ,bloodT=0;volatile boolean bloodHead;
   ArrayList<Z> zs=new ArrayList<Z>();int toSpawn=6;float spawnT=0,lightning=0,lightT=4;
   Random rnd=new Random(42);
   class Z{float x,z,hp=60,sp,ph,atk=0;boolean dead=false;float fall=0;}
@@ -43,7 +44,7 @@ public class MainActivity extends Activity{
     float t=vx*dx+vz*dz;if(t<0)continue;float cx=px+dx*t,cz=pz+dz*t,cy=1.6f+dy*t;
     float dd=(z.x-cx)*(z.x-cx)+(z.z-cz)*(z.z-cz);float head=(cy-1.62f)*(cy-1.62f);
     if(dd<.22f&&cy>.2f&&cy<2.0f&&d<bd){bd=d;best=z;bestHead=head<.06f;}}
-   if(best!=null){best.hp-=bestHead?120:34;score+=bestHead?150:50;play(sHit,.8f);
+   if(best!=null){bloodX=best.x;bloodZ=best.z;bloodT=1;bloodHead=bestHead;best.hp-=bestHead?120:34;score+=bestHead?150:50;play(sHit,.8f);
     if(best.hp<=0&&!best.dead){best.dead=true;kills++;score+=200;play(sGroan,.9f);}}
    if(ammo==0)reload();
   }
@@ -142,13 +143,13 @@ public class MainActivity extends Activity{
    setEGLConfigChooser(8,8,8,0,16,0);setRenderer(new Rend());setRenderMode(RENDERMODE_CONTINUOUSLY);}
  }
  // vertex: pos3 uv2 col4(emissive=a) normal3 = 12 floats
- class Mesh{FloatBuffer vb;int n;Mesh(float[]a){n=a.length/12;ByteBuffer bb=ByteBuffer.allocateDirect(a.length*4);bb.order(ByteOrder.nativeOrder());vb=bb.asFloatBuffer();vb.put(a);vb.position(0);}}
+ class Mesh{FloatBuffer vb;int n;Mesh(float[]a){n=a.length/13;ByteBuffer bb=ByteBuffer.allocateDirect(a.length*4);bb.order(ByteOrder.nativeOrder());vb=bb.asFloatBuffer();vb.put(a);vb.position(0);}}
  class Builder{ArrayList<Float> a=new ArrayList<Float>();
   // atlas regions 4x4
   static final int BRICK=0,STONE=1,ASPHALT=2,SIDE=3,WINLIT=4,WINDARK=5,WINFIRE=6,SHOP=7,AWNING=8,WOOD=9,METAL=10,CAR=11,CLOTH=12,SKIN=13,GUN=14,FLAME=15;
   float[] uv(int reg,float u,float v){int cx=reg%4,cy=reg/4;return new float[]{(cx+0.02f+u*0.96f)/4f,(cy+0.02f+v*0.96f)/4f};}
   void v(float x,float y,float z,float u,float vv,float r,float g,float b,float e,float nx,float ny,float nz){
-   a.add(x);a.add(y);a.add(z);a.add(u);a.add(vv);a.add(r);a.add(g);a.add(b);a.add(e);a.add(nx);a.add(ny);a.add(nz);}
+   a.add(x);a.add(y);a.add(z);a.add(u);a.add(vv);a.add(r);a.add(g);a.add(b);a.add(e);a.add(.35f);a.add(nx);a.add(ny);a.add(nz);}
   void quad(float[]p1,float[]p2,float[]p3,float[]p4,int reg,float r,float g,float b,float e){
    float nx=(p2[1]-p1[1])*(p4[2]-p1[2])-(p2[2]-p1[2])*(p4[1]-p1[1]);
    float ny=(p2[2]-p1[2])*(p4[0]-p1[0])-(p2[0]-p1[0])*(p4[2]-p1[2]);
@@ -173,36 +174,44 @@ public class MainActivity extends Activity{
   Mesh build(){float[]arr=new float[a.size()];for(int i=0;i<arr.length;i++)arr[i]=a.get(i);return new Mesh(arr);}
  }
  class Rend implements GLSurfaceView.Renderer{
-  int prog,aPos,aUv,aCol,aNor,uMVP,uModel,uFog,uFlash,uTime,uRes,uCam,uLP,uLC,tex;
-  Mesh street,glow,gunM,unitCloth,unitSkin,unitDark;
+  int prog,aPos,aUv,aCol,aNor,aSpec,uMode,uMVP,uModel,uFog,uFlash,uTime,uRes,uCam,uLP,uLC,tex;
+  Mesh street,glow,gunM,zTorso,zHead,zArm,zLeg,unitCloth,unitSkin,unitDark;
   float[] proj=new float[16],view=new float[16],mvp=new float[16],model=new float[16],tmp=new float[16];
   long last=0;float time=0;float[] rainPos=new float[900*3];float[] emb=new float[160*3];
   float fpsEma=60;int quality=2,qTimer=0;int surfW,surfH;
-  String VS="attribute vec3 p;attribute vec2 uv;attribute vec4 c;attribute vec3 n;"+
-   "uniform mat4 m;uniform mat4 mm;varying vec4 vc;varying vec2 vuv;varying vec3 wp;varying vec3 wn;varying float d;"+
-   "void main(){vec4 w=mm*vec4(p,1.0);wp=w.xyz;wn=mat3(mm)*n;vec4 clip=m*vec4(p,1.0);gl_Position=clip;vc=c;vuv=uv;d=clip.w;}";
-  String FS="precision mediump float;varying vec4 vc;varying vec2 vuv;varying vec3 wp;varying vec3 wn;varying float d;"+
-   "uniform sampler2D tex;uniform vec3 fog;uniform float flash;uniform float time;uniform vec2 res;uniform vec3 cam;"+
+  String VS="attribute vec3 p;attribute vec2 uv;attribute vec4 c;attribute float spec;attribute vec3 n;"+
+   "uniform mat4 m;uniform mat4 mm;varying vec4 vc;varying vec2 vuv;varying vec3 wp;varying vec3 wn;varying float d;varying float vs;"+
+   "void main(){vec4 w=mm*vec4(p,1.0);wp=w.xyz;wn=mat3(mm)*n;vec4 clip=m*vec4(p,1.0);gl_Position=clip;vc=c;vuv=uv;d=clip.w;vs=spec;}";
+  String FS="precision highp float;varying vec4 vc;varying vec2 vuv;varying vec3 wp;varying vec3 wn;varying float d;varying float vs;"+
+   "uniform sampler2D tex;uniform vec3 fog;uniform float flash;uniform float time;uniform vec2 res;uniform vec3 cam;uniform float mode;"+
    "uniform vec3 lp[6];uniform vec3 lc[6];"+
+   "float hgt(vec2 u){return dot(texture2D(tex,u).rgb,vec3(0.4,0.45,0.15));}"+
    "void main(){vec4 t=texture2D(tex,vuv);if(t.a<0.08)discard;"+
-   "vec3 N=normalize(wn);vec3 base=t.rgb*vc.rgb;"+
-   "vec3 col=base*vec3(0.32,0.36,0.48);"+
+   "vec3 N=normalize(wn);"+
+   "vec3 T=normalize(abs(N.y)>0.9?cross(N,vec3(1.0,0.0,0.0)):cross(N,vec3(0.0,1.0,0.0)));vec3 B=cross(N,T);"+
+   "float e=0.0016;float h0=hgt(vuv);float hx=hgt(vuv+vec2(e,0.0))-h0;float hy=hgt(vuv+vec2(0.0,e))-h0;"+
+   "N=normalize(N-(T*hx+B*hy)*2.6*(1.0-vc.a));"+
+   "vec4 det=texture2D(tex,vuv*7.0);vec3 base=t.rgb*vc.rgb*(0.82+0.36*det.g);"+
+   "vec3 V=normalize(cam-wp);float fres=pow(1.0-max(dot(N,V),0.0),3.0);"+
+   "vec3 col=base*vec3(0.30,0.35,0.50);"+
    "for(int i=0;i<6;i++){vec3 L=lp[i]-wp;float dist=length(L);L/=dist;"+
-   "float att=1.0/(1.0+0.09*dist+0.045*dist*dist);"+
-   "col+=base*lc[i]*max(dot(N,L),0.0)*att*2.4;}"+
-   "vec3 V=normalize(cam-wp);vec3 H=normalize(V+vec3(0.0,0.6,0.3));"+
-   "col+=vec3(0.5,0.55,0.7)*pow(max(dot(N,H),0.0),28.0)*0.18;"+
-   "col+=base*vc.a*1.6;col*=0.9+flash;"+
-   "float f=clamp(exp(-d*0.024),0.0,1.0);col=mix(fog,col,max(f,vc.a*0.85));"+
-   "col=pow(col,vec3(0.92));col=mix(col,col*vec3(1.06,0.98,0.9),0.5);"+
-   "vec2 q=gl_FragCoord.xy/res-0.5;col*=1.0-dot(q,q)*0.85;"+
+   "float att=1.0/(1.0+0.07*dist+0.035*dist*dist);"+
+   "col+=base*lc[i]*max(dot(N,L),0.0)*att*2.6;"+
+   "vec3 H=normalize(V+L);col+=lc[i]*pow(max(dot(N,H),0.0),42.0)*vs*att*1.5;}"+
+   "float wet=step(0.75,N.y)*step(wp.y,0.25);"+
+   "col+=wet*fres*vec3(0.35,0.22,0.12)*1.6;"+
+   "col+=fres*vec3(0.10,0.13,0.20)*(0.4+vs);"+
+   "col+=base*vc.a*1.9;col*=0.92+flash;"+
+   "float f=clamp(exp(-d*0.022),0.0,1.0);col=mix(fog,col,max(f,vc.a*0.88));"+
+   "col=pow(col,vec3(0.90));col=mix(col,col*vec3(1.08,0.97,0.88),0.55);"+
+   "vec2 q=gl_FragCoord.xy/res-0.5;col*=1.0-dot(q,q)*0.8;"+
    "float gr=fract(sin(dot(gl_FragCoord.xy+time*60.0,vec2(12.9898,78.233)))*43758.5453);"+
-   "col+=(gr-0.5)*0.028;gl_FragColor=vec4(col,1.0);}";
+   "col+=(gr-0.5)*0.022;gl_FragColor=vec4(col,mode>0.5?vc.a:1.0);}";
   int shader(int t,String s){int id=GLES20.glCreateShader(t);GLES20.glShaderSource(id,s);GLES20.glCompileShader(id);return id;}
 
   Bitmap makeAtlas(){
-   Bitmap bm=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);
-   Canvas c=new Canvas(bm);Paint p=new Paint();Random r=new Random(7);
+   Bitmap bm=Bitmap.createBitmap(2048,2048,Bitmap.Config.ARGB_8888);
+   Canvas c=new Canvas(bm);c.scale(2,2);Paint p=new Paint();Random r=new Random(7);
    for(int reg=0;reg<16;reg++){
     int ox=(reg%4)*256,oy=(reg/4)*256;c.save();c.translate(ox,oy);c.clipRect(0,0,256,256);
     switch(reg){
@@ -339,6 +348,14 @@ public class MainActivity extends Activity{
        pa.quadTo(fx+12,256-fh/2,fx+12,256);pa.close();c.drawPath(pa,p);}
       break;
     }
+    // fine detail: cracks, grime, scratches (2048 atlas)
+    for(int i=0;i<260;i++){p.setColor(Color.argb(50+r.nextInt(70),r.nextInt(50),r.nextInt(45),r.nextInt(45)));
+     c.drawRect(r.nextInt(256),r.nextInt(256),1+r.nextInt(3),1+r.nextInt(3),p);}
+    p.setStrokeWidth(1);
+    for(int i=0;i<14;i++){p.setColor(Color.argb(90,10,10,12));int sx=r.nextInt(256),sy=r.nextInt(256);
+     c.drawLine(sx,sy,sx+r.nextInt(60)-30,sy+r.nextInt(80),p);}
+    for(int i=0;i<10;i++){p.setColor(Color.argb(46,0,0,0));
+     c.drawOval(r.nextInt(200),r.nextInt(200),30+r.nextInt(70),20+r.nextInt(50),p);}
     c.restore();
    }
    return bm;
@@ -357,18 +374,27 @@ public class MainActivity extends Activity{
    prog=GLES20.glCreateProgram();GLES20.glAttachShader(prog,shader(GLES20.GL_VERTEX_SHADER,VS));
    GLES20.glAttachShader(prog,shader(GLES20.GL_FRAGMENT_SHADER,FS));GLES20.glLinkProgram(prog);
    aPos=GLES20.glGetAttribLocation(prog,"p");aUv=GLES20.glGetAttribLocation(prog,"uv");
-   aCol=GLES20.glGetAttribLocation(prog,"c");aNor=GLES20.glGetAttribLocation(prog,"n");
+   aCol=GLES20.glGetAttribLocation(prog,"c");aNor=GLES20.glGetAttribLocation(prog,"n");aSpec=GLES20.glGetAttribLocation(prog,"spec");uMode=GLES20.glGetUniformLocation(prog,"mode");
    uMVP=GLES20.glGetUniformLocation(prog,"m");uModel=GLES20.glGetUniformLocation(prog,"mm");
    uFog=GLES20.glGetUniformLocation(prog,"fog");uFlash=GLES20.glGetUniformLocation(prog,"flash");
    uTime=GLES20.glGetUniformLocation(prog,"time");uRes=GLES20.glGetUniformLocation(prog,"res");
    uCam=GLES20.glGetUniformLocation(prog,"cam");uLP=GLES20.glGetUniformLocation(prog,"lp[0]");
    uLC=GLES20.glGetUniformLocation(prog,"lc[0]");
-   loadTex();buildStreet();buildGun();buildUnits();
+   loadTex();buildStreet();buildUnits();
+   street=loadMesh("street");gunM=loadMesh("gun");zTorso=loadMesh("z_torso");zHead=loadMesh("z_head");zArm=loadMesh("z_arm");zLeg=loadMesh("z_leg");
    Random r=new Random(1);
    for(int i=0;i<900;i++){rainPos[i*3]=-16+r.nextFloat()*32;rainPos[i*3+1]=r.nextFloat()*15;rainPos[i*3+2]=-48+r.nextFloat()*64;}
    for(int i=0;i<160;i++){emb[i*3]=-9+r.nextFloat()*18;emb[i*3+1]=r.nextFloat()*7;emb[i*3+2]=-42+r.nextFloat()*48;}
    GLES20.glEnable(GLES20.GL_DEPTH_TEST);
   }
+  Mesh loadMesh(String name){try{
+    java.io.InputStream in=getAssets().open(name+".mesh");
+    java.io.ByteArrayOutputStream bo=new java.io.ByteArrayOutputStream();byte[]buf=new byte[65536];int n;
+    while((n=in.read(buf))>0)bo.write(buf,0,n);in.close();
+    ByteBuffer bb=ByteBuffer.wrap(bo.toByteArray());bb.order(ByteOrder.LITTLE_ENDIAN);
+    int cnt=bb.getInt();float[]a=new float[cnt*13];
+    for(int i=0;i<a.length;i++)a[i]=bb.getFloat();
+    return new Mesh(a);}catch(Exception e){Builder b=new Builder();b.box(0,0,0,.5f,1,.5f,Builder.STONE,1,0,0);return b.build();}}
   void buildUnits(){
    Builder b=new Builder();b.box(0,-.5f,0,.5f,1,.5f,Builder.CLOTH,1,1,1);unitCloth=b.build();
    b=new Builder();b.box(0,-.5f,0,.5f,1,.5f,Builder.SKIN,1,1,1);unitSkin=b.build();
@@ -449,7 +475,7 @@ public class MainActivity extends Activity{
    b.box(0,0,-46,7,1.7f,.55f,Builder.WOOD,1,1,1);
    b.box(0,1.7f,-46,7,.32f,.45f,Builder.METAL,.8f,.5f,.45f);
    for(int i=0;i<7;i++)b.box(-6+i*2,0,-45.4f,.18f,2.3f,.18f,Builder.WOOD,.85f,.85f,.85f);
-   street=b.build();glow=gl.build();
+   glow=gl.build();
   }
   // radial glow: triangle fan, uv at white corner of FLAME region
   void glowSprite(Builder gl,float x,float y,float z,float rad,float r,float g,float b){
@@ -476,12 +502,13 @@ public class MainActivity extends Activity{
   }
   public void onSurfaceChanged(GL10 gl,int w,int h){surfW=w;surfH=h;GLES20.glViewport(0,0,w,h);
    android.opengl.Matrix.perspectiveM(proj,0,68,(float)w/h,.08f,95);}
-  void bind(Mesh m){m.vb.position(0);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,48,m.vb);
-   m.vb.position(3);GLES20.glVertexAttribPointer(aUv,2,GLES20.GL_FLOAT,false,48,m.vb);
-   m.vb.position(5);GLES20.glVertexAttribPointer(aCol,4,GLES20.GL_FLOAT,false,48,m.vb);
-   m.vb.position(9);GLES20.glVertexAttribPointer(aNor,3,GLES20.GL_FLOAT,false,48,m.vb);
+  void bind(Mesh m){m.vb.position(0);GLES20.glVertexAttribPointer(aPos,3,GLES20.GL_FLOAT,false,52,m.vb);
+   m.vb.position(3);GLES20.glVertexAttribPointer(aUv,2,GLES20.GL_FLOAT,false,52,m.vb);
+   m.vb.position(5);GLES20.glVertexAttribPointer(aCol,4,GLES20.GL_FLOAT,false,52,m.vb);
+   m.vb.position(9);GLES20.glVertexAttribPointer(aSpec,1,GLES20.GL_FLOAT,false,52,m.vb);
+   m.vb.position(10);GLES20.glVertexAttribPointer(aNor,3,GLES20.GL_FLOAT,false,52,m.vb);
    GLES20.glEnableVertexAttribArray(aPos);GLES20.glEnableVertexAttribArray(aUv);
-   GLES20.glEnableVertexAttribArray(aCol);GLES20.glEnableVertexAttribArray(aNor);}
+   GLES20.glEnableVertexAttribArray(aCol);GLES20.glEnableVertexAttribArray(aNor);GLES20.glEnableVertexAttribArray(aSpec);}
   void draw(Mesh m,float[]mm){android.opengl.Matrix.multiplyMM(mvp,0,proj,0,mm,0);
    GLES20.glUniformMatrix4fv(uMVP,1,false,mvp,0);
    GLES20.glUniformMatrix4fv(uModel,1,false,mm,0);
@@ -498,27 +525,17 @@ public class MainActivity extends Activity{
   void drawZombie(Game.Z z){
    float yaw=(float)Math.toDegrees(Math.atan2(game.px-z.x,game.pz-z.z));
    float sw=(float)Math.sin(z.ph),fall=z.fall;
-   float baseY=-fall*.55f,pitch=fall*-78f;
+   float baseY=-fall*.5f,pitch=fall*-80f;
    float fx=(float)Math.sin(Math.toRadians(yaw)),fz=(float)Math.cos(Math.toRadians(yaw));
    float rx=fz,rz=-fx;
-   // legs swinging
-   part(unitCloth,z.x+rx*-.17f+fx*sw*.22f,.45f+baseY,z.z+rz*-.17f+fz*sw*.22f,yaw,sw*26f+ pitch,.23f,.9f,.27f);
-   part(unitCloth,z.x+rx*.17f-fx*sw*.22f,.45f+baseY,z.z+rz*.17f-fz*sw*.22f,yaw,-sw*26f+pitch,.23f,.9f,.27f);
-   // torso
-   part(unitCloth,z.x-fx*fall*.5f,1.18f+baseY,z.z-fz*fall*.5f,yaw,pitch+6f,.62f,.78f,.4f);
-   // arms reaching forward, bobbing
-   float ab=(float)Math.sin(z.ph*1.7f)*.08f;
-   part(unitSkin,z.x+rx*-.44f+fx*.42f,1.32f+ab+baseY,z.z+rz*-.44f+fz*.42f,yaw,84f+pitch,.19f,.85f,.19f);
-   part(unitSkin,z.x+rx*.44f+fx*.42f,1.32f-ab+baseY,z.z+rz*.44f+fz*.42f,yaw,84f+pitch,.19f,.85f,.19f);
-   // head + hair + glowing eyes
-   float hx=z.x-fx*fall*.85f,hz=z.z-fz*fall*.85f,hy=1.78f+baseY;
-   part(unitSkin,hx,hy,hz,yaw,pitch+10f,.36f,.42f,.36f);
-   part(unitDark,hx,hy+.24f,hz,yaw,pitch,.38f,.12f,.38f);
-   Builder eb=new Builder();
-   eb.boxE(hx+rx*-.08f+fx*.19f,hy+.03f,hz+rz*-.08f+fz*.19f,.032f,.05f,.02f,Builder.FLAME,1.6f,.12f,.08f,1);
-   eb.boxE(hx+rx*.08f+fx*.19f,hy+.03f,hz+rz*.08f+fz*.19f,.032f,.05f,.02f,Builder.FLAME,1.6f,.12f,.08f,1);
-   eb.boxE(hx+fx*.19f,hy-.13f,hz+fz*.19f,.09f,.05f,.02f,Builder.FLAME,.7f,.06f,.06f,.6f); // mouth wound
-   draw(eb.build(),view);
+   float hipY=.95f+baseY;
+   part(zLeg,z.x+rx*-.17f,hipY,z.z+rz*-.17f,yaw,sw*30f+pitch,1,1,1);
+   part(zLeg,z.x+rx*.17f,hipY,z.z+rz*.17f,yaw,-sw*30f+pitch,1,1,1);
+   part(zTorso,z.x-fx*fall*.45f,1.32f+baseY,z.z-fz*fall*.45f,yaw,pitch+7f,1,1,1);
+   float ab=(float)Math.sin(z.ph*1.7f)*7f;
+   part(zArm,z.x+rx*-.42f-fx*fall*.4f,1.62f+baseY,z.z+rz*-.42f-fz*fall*.4f,yaw,-82f+ab+pitch,1,1,1);
+   part(zArm,z.x+rx*.42f-fx*fall*.4f,1.62f+baseY,z.z+rz*.42f-fz*fall*.4f,yaw,-82f-ab+pitch,1,1,1);
+   part(zHead,z.x-fx*fall*.8f,1.95f+baseY,z.z-fz*fall*.8f,yaw,pitch+12f+(float)Math.sin(z.ph*.7f)*4f,1,1,1);
   }
   public void onDrawFrame(GL10 gl){
    long now=System.nanoTime();float dt=last==0?.016f:Math.min(.05f,(now-last)/1e9f);last=now;time+=dt;
@@ -531,7 +548,7 @@ public class MainActivity extends Activity{
    float lt=g.lightning;
    GLES20.glClearColor(.04f+lt*.45f,.045f+lt*.45f,.09f+lt*.55f,1);
    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
-   GLES20.glUseProgram(prog);
+   GLES20.glUseProgram(prog);GLES20.glUniform1f(uMode,0);
    GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,tex);
    GLES20.glUniform1i(GLES20.glGetUniformLocation(prog,"tex"),0);
    GLES20.glUniform3f(uFog,.06f+lt*.38f,.055f+lt*.38f,.1f+lt*.48f);
@@ -591,7 +608,26 @@ public class MainActivity extends Activity{
     float s=.06f+ph*.22f,br=(1-ph)*.5f;
     fb.quad(fb.f(x-s,.04f,z),fb.f(x+s,.04f,z),fb.f(x+s,.04f,z-s*.6f),fb.f(x-s,.04f,z-s*.6f),
      Builder.FLAME,br*.8f,br*.9f,br*1.1f,.7f);}
+   // blood burst
+   if(g.bloodT>0){g.bloodT-=dt*1.6f;float bt=1-Math.max(0,g.bloodT);
+    for(int i=0;i<46;i++){double a=i*2.39996;float rr=bt*(0.25f+(i%7)*0.14f);
+     float x=g.bloodX+(float)Math.cos(a)*rr,y=(g.bloodHead?1.9f:1.35f)+(float)Math.sin(a*3)*rr*.6f-bt*bt*.7f,z=g.bloodZ+(float)Math.sin(a)*rr;
+     float s2=.045f*(1-bt*.5f);
+     fb.quad(fb.f(x-s2,y,z),fb.f(x+s2,y,z),fb.f(x+s2,y+s2*2,z),fb.f(x-s2,y+s2*2,z),Builder.FLAME,.85f,.07f,.06f,1);}}
    draw(fb.build(),view);
+   // smoke (alpha blended)
+   GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA);
+   GLES20.glUniform1f(uMode,1);
+   Builder sb=new Builder();
+   for(int i=0;i<7;i++){float x=(i%2==0?-8.7f:8.7f),z=-3-i*6.2f;
+    for(int k=0;k<3;k++){float ph=(time*.14f+k*.33f+i*.17f)%1f;
+     float y=2.2f+ph*5.5f,wdt=1.1f+ph*2.6f,al=(1-ph)*.30f;
+     sb.quad(sb.f(x-crx*wdt,y,z-crz*wdt),sb.f(x+crx*wdt,y,z+crz*wdt),
+      sb.f(x+crx*wdt,y+wdt*1.5f,z+crz*wdt),sb.f(x-crx*wdt,y+wdt*1.5f,z-crz*wdt),
+      Builder.FLAME,.16f,.15f,.17f,al);}}
+   draw(sb.build(),view);
+   GLES20.glUniform1f(uMode,0);
+   GLES20.glBlendFunc(GLES20.GL_ONE,GLES20.GL_ONE);
    // muzzle flash sprite
    if(g.flash>.25f){Builder mf2=new Builder();
     mf2.quad(mf2.f(.02f,-.5f,-1.15f),mf2.f(.46f,-.5f,-1.15f),mf2.f(.46f,-.02f,-1.15f),mf2.f(.02f,-.02f,-1.15f),
