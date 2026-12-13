@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<!-- BLENDER-3D-V2 -->
+<!-- BLENDER-3D-V3-LANDSCAPE-SOUND -->
 <title>Black Rain GM — 3D</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,6 +35,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05070c;font-family:
 #overlay p{max-width:520px;line-height:1.65;color:#ddd}
 #start{pointer-events:auto;font-size:22px;font-weight:900;letter-spacing:2px;padding:16px 46px;border:0;border-radius:14px;background:linear-gradient(180deg,#d33,#811);color:#fff;box-shadow:0 0 24px rgba(255,60,20,.6)}
 #load{color:#fc9;font-weight:700}
+#mute{position:absolute;top:calc(46px + env(safe-area-inset-top));right:14px;width:46px;height:46px;font-size:20px;z-index:6}
+@media (orientation:landscape) and (max-height:500px){
+ #bars{top:44px;width:min(230px,34vw)} .bar{height:10px;margin:2px 0 5px} .lbl{font-size:12px}
+ #fire{width:88px;height:88px;bottom:18px;right:18px}
+ #reload{width:60px;height:60px;bottom:118px;right:30px}
+ #heal{width:56px;height:56px;bottom:112px;right:104px}
+ #joy{width:108px;height:108px;left:20px;bottom:20px}
+ #overlay h1{font-size:38px} #overlay{gap:9px} #overlay p{font-size:14px;line-height:1.45}
+ #start{padding:12px 38px;font-size:19px}
+}
+@media (orientation:portrait){
+ #msg{font-size:20px}
+}
 </style></head><body>
 <div id="game"></div>
 <div id="hud">
@@ -44,7 +57,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05070c;font-family:
  <div class="lbl" id="ammolbl">AMMO 12/12 · ✚ 3</div><div class="bar"><i id="ammofill"></i></div></div>
  <div id="cross"><i></i></div><div id="msg"></div>
  <div id="joy"><div id="stick"></div></div>
- <div class="btn" id="heal">HEAL</div><div class="btn" id="reload">RELOAD</div><div class="btn" id="fire">FIRE</div>
+ <div class="btn" id="mute" title="Sound">🔊</div><div class="btn" id="heal">HEAL</div><div class="btn" id="reload">RELOAD</div><div class="btn" id="fire">FIRE</div>
 </div>
 <div id="overlay"><h1>BLACK RAIN</h1>
 <p>Rainy burning street. Zombies are coming in waves.<br>
@@ -58,6 +71,64 @@ html,body{width:100%;height:100%;overflow:hidden;background:#05070c;font-family:
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id);
+
+// ===== Sound (Web Audio, no files) =====
+let AC=null,master=null,muted=false,rainGain=null;
+function initAudio(){ if(AC){ if(AC.state==='suspended')AC.resume(); return; }
+ try{ AC=new (window.AudioContext||window.webkitAudioContext)();
+  master=AC.createGain(); master.gain.value=muted?0:0.9; master.connect(AC.destination);
+  // rain ambience: looped filtered noise
+  const len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  let last=0; for(let i=0;i<len;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.2; }
+  const src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
+  const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1400;
+  const hp=AC.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=350;
+  rainGain=AC.createGain(); rainGain.gain.value=0.16;
+  src.connect(lp); lp.connect(hp); hp.connect(rainGain); rainGain.connect(master); src.start();
+  // patter layer
+  const src2=AC.createBufferSource(); const b2=AC.createBuffer(1,len,AC.sampleRate), d2=b2.getChannelData(0);
+  for(let i=0;i<len;i++) d2[i]=(Math.random()*2-1)*0.5;
+  src2.buffer=b2; src2.loop=true;
+  const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=3800; bp.Q.value=0.6;
+  const g2=AC.createGain(); g2.gain.value=0.035;
+  src2.connect(bp); bp.connect(g2); g2.connect(master); src2.start();
+ }catch(e){ console.warn('audio',e); } }
+function noiseBurst(dur,freq,type,vol,q){ if(!AC||muted)return; const t=AC.currentTime;
+ const len=Math.max(1,AC.sampleRate*dur), buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+ for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.6);
+ const src=AC.createBufferSource(); src.buffer=buf;
+ const f=AC.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q||0.8;
+ const g=AC.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+ src.connect(f); f.connect(g); g.connect(master); src.start(); }
+function tone(f0,f1,dur,type,vol,delay){ if(!AC||muted)return; const t=AC.currentTime+(delay||0);
+ const o=AC.createOscillator(), g=AC.createGain(); o.type=type;
+ o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+ g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+ o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.02); }
+const sfx={
+ shoot(){ noiseBurst(0.16,2600,'lowpass',0.85); noiseBurst(0.07,5200,'highpass',0.4); tone(150,45,0.13,'triangle',0.55); },
+ dry(){ tone(900,500,0.05,'square',0.12); },
+ reload(){ tone(420,240,0.07,'square',0.14); noiseBurst(0.05,3000,'bandpass',0.22,2);
+   setTimeout(()=>{tone(300,180,0.07,'square',0.14);noiseBurst(0.05,2400,'bandpass',0.2,2);},420);
+   setTimeout(()=>{tone(620,380,0.08,'square',0.18);noiseBurst(0.06,3600,'bandpass',0.28,2);},980); },
+ hit(){ noiseBurst(0.12,700,'lowpass',0.5); tone(190,90,0.14,'sawtooth',0.22); },
+ headshot(){ noiseBurst(0.1,1100,'lowpass',0.55); tone(320,80,0.16,'sawtooth',0.26); },
+ die(){ tone(220,42,0.65,'sawtooth',0.3); tone(165,36,0.7,'square',0.16,0.05); noiseBurst(0.4,500,'lowpass',0.3); },
+ groan(){ const f=95+Math.random()*55; tone(f,f*0.72,0.55,'sawtooth',0.10); tone(f*1.5,f,0.5,'square',0.045,0.04); },
+ hurt(){ tone(260,110,0.22,'sawtooth',0.32); noiseBurst(0.15,900,'lowpass',0.35); },
+ heal(){ tone(520,780,0.18,'sine',0.22); tone(780,1040,0.22,'sine',0.2,0.14); },
+ pickup(){ tone(660,990,0.14,'sine',0.24); tone(990,1320,0.16,'sine',0.2,0.1); },
+ thunder(){ noiseBurst(1.6,220,'lowpass',0.75); noiseBurst(0.5,900,'lowpass',0.4);
+   setTimeout(()=>noiseBurst(1.1,160,'lowpass',0.5),260); },
+ wave(){ tone(196,196,0.35,'sawtooth',0.2); tone(147,147,0.5,'sawtooth',0.2,0.3); },
+ gameover(){ tone(392,392,0.4,'triangle',0.3); tone(330,330,0.4,'triangle',0.3,0.42);
+   tone(262,196,0.9,'triangle',0.32,0.84); sfx.thunder(); }
+};
+$('mute').addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); initAudio();
+ muted=!muted; $('mute').textContent=muted?'🔇':'🔊';
+ if(master) master.gain.value=muted?0:0.9; });
+addEventListener('pointerdown',()=>initAudio(),{passive:true});
+
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 let dpr=Math.min(devicePixelRatio||1,2);
 renderer.setPixelRatio(dpr);renderer.setSize(innerWidth,innerHeight);
@@ -105,34 +176,34 @@ function hud(){$('wave').textContent='WAVE '+Math.max(1,wave);$('score').textCon
  $('hplbl').textContent='HP '+Math.ceil(hp);$('hpfill').style.width=Math.max(0,hp)+'%';
  $('ammolbl').textContent=(reloading>0?'RELOADING… ':'AMMO '+ammo+'/'+mag)+' · ✚ '+medkits;
  $('ammofill').style.width=(ammo/mag*100)+'%';}
-function startWave(){wave++;toSpawn=4+wave*3;spawnT=0;msg('WAVE '+wave);hud();}
+function startWave(){wave++;sfx.wave();toSpawn=4+wave*3;spawnT=0;msg('WAVE '+wave);hud();}
 function spawnZombie(){if(!zombieProto)return;const z=zombieProto.clone(true);
  z.scale.setScalar(0.92+Math.random()*0.35);
  z.position.set((Math.random()-0.5)*9,0,-40-Math.random()*6);
  z.userData={hp:2+Math.floor(wave/2)+(Math.random()<0.25?1:0),speed:1.15+Math.random()*0.8+wave*0.07,phase:Math.random()*9,attackCd:0,hitT:0};
- scene.add(z);zombies.push(z);}
+ scene.add(z);zombies.push(z);if(Math.random()<0.55)setTimeout(()=>{if(playing)sfx.groan();},400+Math.random()*1600);}
 function spawnPickup(){const kind=Math.random()<0.5?'med':'ammo';
  const m=new THREE.Mesh(new THREE.BoxGeometry(0.45,0.45,0.45),new THREE.MeshStandardMaterial({color:kind==='med'?0xffffff:0xcc9900,emissive:kind==='med'?0xff2222:0x996600,emissiveIntensity:0.9}));
  m.position.set((Math.random()-0.5)*8,0.55,-6-Math.random()*22);m.userData.kind=kind;scene.add(m);pickups.push(m);}
-function shoot(){if(!playing||fireCd>0||reloading>0)return;if(ammo<=0){reload();return;}
- ammo--;fireCd=0.16;recoil=1;
+function shoot(){if(!playing||fireCd>0||reloading>0)return;if(ammo<=0){sfx.dry();reload();return;}
+ ammo--;fireCd=0.16;recoil=1;sfx.shoot();
  const mp=new THREE.Vector3();muzzle.getWorldPosition(mp);flash.position.copy(mp);flash.intensity=45;
  ray.setFromCamera(new THREE.Vector2((Math.random()-0.5)*0.012,(Math.random()-0.5)*0.012),camera);ray.far=95;
  const hits=ray.intersectObjects(zombies,true);
  if(hits.length){let o=hits[0].object;while(o.parent&&!zombies.includes(o))o=o.parent;
   if(zombies.includes(o)){const head=hits[0].point.y>1.45*o.scale.x;
-   o.userData.hp-=head?3:1;o.userData.hitT=0.12;score+=head?50:20;o.position.z-=0.35;
-   if(o.userData.hp<=0){score+=100;scene.remove(o);zombies.splice(zombies.indexOf(o),1);
+   o.userData.hp-=head?3:1;if(head)sfx.headshot();else sfx.hit();o.userData.hitT=0.12;score+=head?50:20;o.position.z-=0.35;
+   if(o.userData.hp<=0){sfx.die();score+=100;scene.remove(o);zombies.splice(zombies.indexOf(o),1);
     if(Math.random()<0.22)spawnPickup();
     if(zombies.length===0&&toSpawn===0)setTimeout(()=>{if(playing)startWave();},1400);}}}
  hud();}
-function reload(){if(reloading>0||ammo===mag)return;reloading=1.35;hud();}
-function heal(){if(medkits>0&&hp<100&&healing<=0){medkits--;healing=0.9;hp=Math.min(100,hp+45);msg('✚ +45',900);hud();}}
-function gameOver(){playing=false;$('overlay').style.display='flex';
+function reload(){if(reloading>0||ammo===mag)return;reloading=1.35;sfx.reload();hud();}
+function heal(){if(medkits>0&&hp<100&&healing<=0){medkits--;healing=0.9;sfx.heal();hp=Math.min(100,hp+45);msg('✚ +45',900);hud();}}
+function gameOver(){playing=false;sfx.gameover();$('overlay').style.display='flex';
  $('overlay').querySelector('h1').textContent='YOU DIED';
  $('overlay').querySelector('p').innerHTML='Score <b>'+score+'</b> · reached wave <b>'+wave+'</b>';
  $('load').textContent='';$('start').textContent='↻ PLAY AGAIN';}
-$('start').onclick=()=>{zombies.forEach(z=>scene.remove(z));zombies.length=0;
+$('start').onclick=()=>{initAudio();try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(e){}zombies.forEach(z=>scene.remove(z));zombies.length=0;
  pickups.forEach(p=>scene.remove(p));pickups.length=0;
  hp=100;ammo=12;medkits=3;score=0;wave=0;reloading=0;player.position.set(0,1.65,10);yaw=0;pitch=0;
  $('overlay').style.display='none';playing=true;startWave();hud();};
@@ -160,7 +231,7 @@ addEventListener('pointermove',e=>{
 addEventListener('pointerup',e=>{if(e.pointerId===aimId){aimId=null;lastAim=null;}});
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyR')reload();if(e.code==='KeyQ')heal();if(e.code==='Space'){e.preventDefault();firing=true;}});
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')firing=false;});
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+const onResize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};addEventListener('resize',onResize);addEventListener('orientationchange',()=>setTimeout(onResize,120));
 let last=performance.now(),fpsT=0,fpsN=0,lightningT=4+Math.random()*7,lightning=0;
 function animate(now){requestAnimationFrame(animate);
  const dt=Math.min(0.05,(now-last)/1000);last=now;const t=now/1000;
@@ -185,13 +256,13 @@ function animate(now){requestAnimationFrame(animate);
    z.rotation.x=z.userData.hitT>0?(z.userData.hitT-=dt,-0.16):0;
    if(d>1.55){z.position.x+=dx/d*z.userData.speed*dt;z.position.z+=dz/d*z.userData.speed*dt;}
    else{z.userData.attackCd-=dt;
-    if(z.userData.attackCd<=0){z.userData.attackCd=0.85;hp-=9;$('hurt').style.opacity=1;
+    if(z.userData.attackCd<=0){z.userData.attackCd=0.85;hp-=9;sfx.hurt();$('hurt').style.opacity=1;
      setTimeout(()=>$('hurt').style.opacity=hp<35?0.55:0,160);hud();
      if(hp<=0){hp=0;hud();gameOver();}}}}
   for(const p of [...pickups]){p.rotation.y+=dt*2.4;p.position.y=0.55+Math.sin(t*3)*0.12;
    if(p.position.distanceTo(player.position)<1.5){
     if(p.userData.kind==='med'){medkits++;msg('✚ MEDKIT',900);}else{ammo=mag;msg('AMMO FULL',900);}
-    scene.remove(p);pickups.splice(pickups.indexOf(p),1);hud();}}}
+    sfx.pickup();scene.remove(p);pickups.splice(pickups.indexOf(p),1);hud();}}}
  recoil=Math.max(0,recoil-dt*7);
  if(gun){gun.position.set(0.24,-0.24+Math.sin(bobT)*0.012,-0.55+recoil*0.09);
   gun.rotation.x=recoil*0.16+(reloading>0?-0.7:0);}
@@ -205,7 +276,7 @@ function animate(now){requestAnimationFrame(animate);
  embGeo.attributes.position.needsUpdate=true;
  fires.forEach((f,i)=>{const s=1+Math.sin(t*11+i*2.1)*0.16+Math.random()*0.08;f.scale.set(s,1+Math.sin(t*13+i)*0.22,s);});
  fireLights.forEach((L,i)=>L.intensity=28+Math.sin(t*10+i*1.7)*7+Math.random()*4);
- lightningT-=dt;if(lightningT<=0){lightning=0.16;lightningT=5+Math.random()*9;}
+ lightningT-=dt;if(lightningT<=0){lightning=0.16;lightningT=5+Math.random()*9;setTimeout(()=>sfx.thunder(),180+Math.random()*500);}
  if(lightning>0){lightning-=dt;scene.background.setHex(0x39466a);moon.intensity=2.6;}
  else{scene.background.setHex(0x0a0d16);moon.intensity=0.75;}
  renderer.render(scene,camera);}
