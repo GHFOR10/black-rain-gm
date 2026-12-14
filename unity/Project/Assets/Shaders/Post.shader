@@ -24,25 +24,22 @@ Shader "BlackRain/Post"
                 float2 d = uv - 0.5;
                 float dist = length(d);
                 // subtle chromatic aberration at edges
-                float ca = dist * dist * 0.012;
+                float ca = dist * dist * 0.006;
                 fixed4 col;
                 col.r = tex2D(_MainTex, uv + d * ca).r;
                 col.g = tex2D(_MainTex, uv).g;
                 col.b = tex2D(_MainTex, uv - d * ca).b;
                 col.a = 1;
-                // warm/cold grade: lift blues in shadows, warm highlights
+                // bright daylight grade: clean sky blues, warm sunlight
                 float lum = dot(col.rgb, float3(0.299, 0.587, 0.114));
-                col.rgb = lerp(col.rgb, col.rgb * float3(0.92, 1.0, 1.12), (1.0 - lum) * 0.55);
-                col.rgb = lerp(col.rgb, col.rgb * float3(1.08, 1.0, 0.9), lum * 0.35);
+                col.rgb *= 1.06;
+                col.rgb = lerp(col.rgb, col.rgb * float3(1.04, 1.0, 0.94), lum * 0.30);
                 // contrast + saturation
-                col.rgb = (col.rgb - 0.5) * 1.09 + 0.5;
-                col.rgb = lerp(float3(lum, lum, lum), col.rgb, 1.16);
-                // vignette
-                float vig = smoothstep(0.95, 0.42, dist);
-                col.rgb *= lerp(0.55, 1.0, vig);
-                // film grain
-                float g = hash(uv * float2(1920, 1080) + frac(_TimeX) * 371.0) - 0.5;
-                col.rgb += g * 0.028;
+                col.rgb = (col.rgb - 0.5) * 1.06 + 0.5;
+                col.rgb = lerp(float3(lum, lum, lum), col.rgb, 1.22);
+                // gentle vignette only
+                float vig = smoothstep(1.05, 0.55, dist);
+                col.rgb *= lerp(0.82, 1.0, vig);
                 return col;
             }
             ENDCG

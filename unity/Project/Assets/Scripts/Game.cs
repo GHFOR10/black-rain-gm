@@ -20,12 +20,10 @@ public class Game : MonoBehaviour
     float yaw = 0f, pitch = 0f, bobT = 0f;
     Vector3 playerPos = new Vector3(0, 0, -34);
     float recoil = 0f, shake = 0f, hurtFlash = 0f, hitmarkT = 0f;
-    float lightningT = 6f, flashT = 0f;
     int qualityLevel = 2; float fpsAcc = 0f; int fpsFrames = 0; float fpsTimer = 0f;
 
     Camera cam; Transform camT, gunT, muzzleT;
-    Light moon, muzzleLight;
-    ParticleSystem rain, embers;
+    Light sun, muzzleLight;
     readonly List<Light> fireLights = new List<Light>();
     readonly List<Zombie> zombies = new List<Zombie>();
     readonly List<Pickup> pickups = new List<Pickup>();
@@ -33,7 +31,7 @@ public class Game : MonoBehaviour
     Font faFont;
     readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
     readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
-    AudioSource[] pool; int poolIdx = 0; AudioSource rainSrc;
+    AudioSource[] pool; int poolIdx = 0;
 
     // UI
     Canvas canvas; Text hudText, waveText, centerText, titleText, subText, btnText;
@@ -50,6 +48,7 @@ public class Game : MonoBehaviour
         Screen.orientation = ScreenOrientation.LandscapeLeft;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = 60;
         faFont = Resources.Load<Font>("Fonts/Persian");
         BuildEnvironment();
         BuildPlayer();
@@ -64,8 +63,6 @@ public class Game : MonoBehaviour
     {
         Debug.Log("BRSHOT start");
         QualitySettings.shadows = ShadowQuality.Disable;
-        if (rain != null) rain.gameObject.SetActive(false);
-        if (embers != null) embers.gameObject.SetActive(false);
         var pf = camT.GetComponent<PostFX>(); if (pf != null) pf.enabled = false;
         yield return new WaitForSecondsRealtime(1.5f);
         Debug.Log("BRSHOT starting game");
@@ -108,14 +105,14 @@ public class Game : MonoBehaviour
                 m.name = mats[i].name;
                 Color col = Color.white; float smooth = 0.25f, metal = 0f;
                 string texName = null;
-                if (n.Contains("brickdark")) { texName = "brick_dark"; smooth = .35f; col = new Color(.8f,.8f,.85f); }
+                if (n.Contains("brickdark")) { texName = "brick_dark"; smooth = .22f; col = new Color(1.05f,1.02f,1f); }
                 else if (n.Contains("brick")) { texName = "brick"; smooth = .35f; }
                 else if (n.Contains("stone")) { texName = "stone"; smooth = .3f; }
-                else if (n.Contains("asphalt")) { texName = "asphalt"; smooth = .92f; metal = .1f; col = new Color(.75f, .8f, .9f); }
-                else if (n.Contains("sidewalk")) { texName = "sidewalk"; smooth = .8f; }
-                else if (n.Contains("windowlit")) { texName = "window_lit"; m.SetColor("_EmissionColor", new Color(1f, .72f, .35f) * 1.6f); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("windowfire")) { texName = "window_fire"; m.SetColor("_EmissionColor", new Color(1f, .38f, .08f) * 2.2f); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("windowdark")) { texName = "window_dark"; smooth = .95f; metal = .4f; }
+                else if (n.Contains("asphalt")) { texName = "asphalt"; smooth = .38f; metal = .02f; col = new Color(1.12f, 1.12f, 1.15f); }
+                else if (n.Contains("sidewalk")) { texName = "sidewalk"; smooth = .3f; col = new Color(1.1f,1.08f,1.02f); }
+                else if (n.Contains("windowlit")) { texName = "window_lit"; m.SetColor("_EmissionColor", new Color(1f, .72f, .35f) * .18f); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("windowfire")) { texName = "window_fire"; m.SetColor("_EmissionColor", new Color(1f, .38f, .08f) * .9f); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("windowdark")) { texName = "window_dark"; smooth = .95f; metal = .55f; col = new Color(.85f,.95f,1.15f); }
                 else if (n.Contains("window")) { texName = "window_dark"; smooth = .9f; metal = .3f; }
                 else if (n.Contains("wood")) { texName = "wood"; smooth = .3f; }
                 else if (n.Contains("rust") || n.Contains("metal")) { texName = "rust_metal"; smooth = .55f; metal = .65f; }
@@ -125,9 +122,9 @@ public class Game : MonoBehaviour
                 else if (n.Contains("roof")) { texName = "roof"; smooth = .2f; }
                 else if (n.Contains("awningteal")) { texName = "awning"; smooth = .4f; col = new Color(.35f, .95f, .9f); }
                 else if (n.Contains("awning")) { texName = "awning"; smooth = .4f; }
-                else if (n.Contains("signhotel")) { texName = "sign_hotel"; m.SetColor("_EmissionColor", new Color(1f, .6f, .25f) * .8f); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("signbakery")) { texName = "sign_bakery"; m.SetColor("_EmissionColor", new Color(1f, .85f, .5f) * .8f); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("sign")) { texName = "sign_cafe"; m.SetColor("_EmissionColor", new Color(.2f, .9f, 1f) * .8f); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("signhotel")) { texName = "sign_hotel"; m.SetColor("_EmissionColor", new Color(1f, .6f, .25f) * .12f); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("signbakery")) { texName = "sign_bakery"; m.SetColor("_EmissionColor", new Color(1f, .85f, .5f) * .12f); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("sign")) { texName = "sign_cafe"; m.SetColor("_EmissionColor", new Color(.2f, .9f, 1f) * .12f); m.EnableKeyword("_EMISSION"); }
                 else if (n.Contains("zombieskin") || n.Contains("skin")) { texName = "zombie_skin"; smooth = .45f; }
                 else if (n.Contains("zombieclothred")) { texName = "zombie_cloth"; smooth = .15f; col = new Color(1.15f, .45f, .4f); }
                 else if (n.Contains("zombiecloth") || n.Contains("cloth")) { texName = "zombie_cloth"; smooth = .15f; }
@@ -142,9 +139,9 @@ public class Game : MonoBehaviour
                 else if (n.Contains("handskin")) { texName = "zombie_skin"; col = new Color(1.25f, 1.05f, .9f); smooth = .5f; }
                 else if (n.Contains("sightglow")) { col = new Color(.3f, 0, 0); m.SetColor("_EmissionColor", new Color(2.6f, .2f, .1f)); m.EnableKeyword("_EMISSION"); }
                 else if (n.Contains("eye")) { col = new Color(.2f, 0, 0); m.SetColor("_EmissionColor", new Color(3f, .15f, .05f)); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("lampglow") || n.Contains("lamp")) { col = new Color(1f, .8f, .5f); m.SetColor("_EmissionColor", new Color(2.4f, 1.7f, .8f)); m.EnableKeyword("_EMISSION"); }
+                else if (n.Contains("lampglow") || n.Contains("lamp")) { col = new Color(.9f, .88f, .8f); smooth = .6f; metal = .3f; }
                 else if (n.Contains("fire")) { col = new Color(1f, .4f, .1f); m.SetColor("_EmissionColor", new Color(2.6f, .8f, .15f)); m.EnableKeyword("_EMISSION"); }
-                else if (n.Contains("puddle") || n.Contains("water")) { col = new Color(.08f, .1f, .16f); smooth = 1f; metal = .9f; }
+                else if (n.Contains("puddle") || n.Contains("water")) { texName = "asphalt"; col = new Color(1.05f, 1.05f, 1.08f); smooth = .35f; }
                 else if (n.Contains("tire") || n.Contains("rubber")) { col = new Color(.05f, .05f, .06f); smooth = .3f; }
                 else if (n.Contains("hair")) { col = new Color(.08f, .06f, .05f); }
                 else if (n.Contains("blood") || n.Contains("wound")) { col = new Color(.35f, .02f, .02f); smooth = .8f; }
@@ -170,26 +167,48 @@ public class Game : MonoBehaviour
 
     void BuildEnvironment()
     {
+        // clear blue daytime sky
+        var skySh = Shader.Find("Skybox/Procedural");
+        if (skySh != null)
+        {
+            var sky = new Material(skySh);
+            sky.SetFloat("_SunSize", 0.045f);
+            sky.SetFloat("_SunSizeConvergence", 6f);
+            sky.SetFloat("_AtmosphereThickness", 1.05f);
+            sky.SetColor("_SkyTint", new Color(0.32f, 0.58f, 1.0f));
+            sky.SetColor("_GroundColor", new Color(0.55f, 0.52f, 0.47f));
+            sky.SetFloat("_Exposure", 1.25f);
+            RenderSettings.skybox = sky;
+        }
         RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = new Color(0.035f, 0.05f, 0.09f);
-        RenderSettings.fogDensity = 0.016f;
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.16f, 0.22f, 0.38f);
-        RenderSettings.ambientEquatorColor = new Color(0.10f, 0.12f, 0.18f);
-        RenderSettings.ambientGroundColor = new Color(0.05f, 0.05f, 0.07f);
-        RenderSettings.reflectionIntensity = 1.1f;
-        QualitySettings.pixelLightCount = 6;
-        QualitySettings.shadowDistance = 70f;
-        QualitySettings.antiAliasing = 2;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = new Color(0.72f, 0.84f, 0.98f);
+        RenderSettings.fogStartDistance = 55f;
+        RenderSettings.fogEndDistance = 190f;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+        RenderSettings.ambientIntensity = 1.15f;
+        RenderSettings.reflectionIntensity = 1.0f;
+        QualitySettings.pixelLightCount = 2;
+        QualitySettings.shadows = ShadowQuality.All;
+        QualitySettings.shadowResolution = ShadowResolution.High;
+        QualitySettings.shadowDistance = 95f;
+        QualitySettings.shadowCascades = 2;
+        QualitySettings.antiAliasing = 4;
+        QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+        QualitySettings.lodBias = 2.0f;
+        QualitySettings.maximumLODLevel = 0;
 
-        var moonGo = new GameObject("Moon");
-        moon = moonGo.AddComponent<Light>();
-        moon.type = LightType.Directional;
-        moon.color = new Color(0.55f, 0.68f, 1f);
-        moon.intensity = 0.85f;
-        moon.shadows = LightShadows.Soft;
-        moonGo.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
+        var sunGo = new GameObject("Sun");
+        sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.94f, 0.84f);
+        sun.intensity = 1.35f;
+        sun.shadows = LightShadows.Soft;
+        sun.shadowStrength = 0.92f;
+        sun.shadowBias = 0.03f;
+        sun.shadowNormalBias = 0.25f;
+        sunGo.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
+        RenderSettings.sun = sun;
 
         // street model
         var streetPrefab = Resources.Load<GameObject>("Models/street");
@@ -231,17 +250,7 @@ public class Game : MonoBehaviour
             firePts.AddRange(new[] { new Vector3(-5.5f, .4f, 18), new Vector3(5.8f, .4f, -6),
                                      new Vector3(-6f, .4f, -26), new Vector3(4.5f, .4f, 34) });
 
-        int li = 0;
-        foreach (var p in lampPts)
-        {
-            if (li++ >= 7) break;
-            var go = new GameObject("LampLight");
-            go.transform.position = p + Vector3.up * 0.2f;
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point; l.color = new Color(1f, 0.72f, 0.42f);
-            l.intensity = 2.2f; l.range = 17f;
-            AddGlowSprite(go.transform, new Color(1f, .75f, .45f, .55f), 2.6f);
-        }
+        // street lamps stay off in daytime
         foreach (var p in firePts)
         {
             if (fireLights.Count >= 5) break;
@@ -249,30 +258,14 @@ public class Game : MonoBehaviour
             go.transform.position = p + Vector3.up * 1.1f;
             var l = go.AddComponent<Light>();
             l.type = LightType.Point; l.color = new Color(1f, 0.42f, 0.12f);
-            l.intensity = 2.6f; l.range = 15f;
+            l.intensity = 1.1f; l.range = 11f;
             fireLights.Add(l);
             MakeFire(go.transform.position - Vector3.up * 1.1f);
         }
 
-        // wet reflective puddle strips
-        var puddleMat = new Material(Shader.Find("Standard"));
-        puddleMat.color = new Color(0.05f, 0.07f, 0.12f);
-        puddleMat.SetFloat("_Metallic", 0.95f); puddleMat.SetFloat("_Glossiness", 1f);
-        var rnd = new System.Random(7);
-        for (int i = 0; i < 16; i++)
-        {
-            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Destroy(q.GetComponent<Collider>());
-            q.transform.rotation = Quaternion.Euler(90, 0, 0);
-            q.transform.position = new Vector3((float)(rnd.NextDouble() * 9 - 4.5), 0.03f, -42 + i * 5.6f + (float)rnd.NextDouble() * 3);
-            q.transform.localScale = new Vector3(2.2f + (float)rnd.NextDouble() * 3.2f, 1.4f + (float)rnd.NextDouble() * 2.4f, 1);
-            q.GetComponent<Renderer>().material = puddleMat;
-            q.isStatic = true;
-        }
-
         // reflection probe for wet look
         var probeGo = new GameObject("Probe");
-        probeGo.transform.position = new Vector3(0, 3, 0);
+        probeGo.transform.position = new Vector3(0, 4, 0);
         var probe = probeGo.AddComponent<ReflectionProbe>();
         probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
         probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.ViaScripting;
@@ -280,12 +273,6 @@ public class Game : MonoBehaviour
         probe.resolution = 128;
         probe.RenderProbe();
 
-        // barricade glow + moon disc + clouds
-        AddGlowSprite(new GameObject("MoonDisc") { transform = { position = new Vector3(-38, 46, 95) } }.transform,
-                      new Color(.75f, .85f, 1f, .8f), 13f);
-
-        MakeRain();
-        MakeEmbers();
     }
 
     GameObject FallbackStreet()
@@ -296,7 +283,7 @@ public class Game : MonoBehaviour
         ground.transform.localScale = new Vector3(16, .2f, 92);
         ground.transform.position = new Vector3(0, -.1f, 0);
         var gm = new Material(Shader.Find("Standard")); gm.mainTexture = Tex("asphalt");
-        gm.SetFloat("_Glossiness", .92f); ground.GetComponent<Renderer>().material = gm;
+        gm.SetFloat("_Glossiness", .38f); ground.GetComponent<Renderer>().material = gm;
         var brick = new Material(Shader.Find("Standard")); brick.mainTexture = Tex("brick");
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < 8; i++)
@@ -357,33 +344,9 @@ public class Game : MonoBehaviour
         return ps;
     }
 
-    void MakeRain()
-    {
-        rain = MakeParticles("Rain", 1600, new Color(.65f, .78f, 1f, .38f), .035f, 0f, .85f,
-                             new Vector3(34, 1, 34), true);
-        var vel = rain.velocityOverLifetime; vel.enabled = true;
-        vel.space = ParticleSystemSimulationSpace.World;
-        vel.x = new ParticleSystem.MinMaxCurve(-1.6f);
-        vel.y = new ParticleSystem.MinMaxCurve(-19f);
-        vel.z = new ParticleSystem.MinMaxCurve(0f);
-        rain.transform.position = new Vector3(0, 17, -20);
-    }
-
-    void MakeEmbers()
-    {
-        embers = MakeParticles("Embers", 260, new Color(1f, .55f, .18f, .9f), .07f, .6f, 3.2f,
-                               new Vector3(15, 3, 80), false);
-        var vel = embers.velocityOverLifetime; vel.enabled = true;
-        vel.space = ParticleSystemSimulationSpace.World;
-        vel.y = new ParticleSystem.MinMaxCurve(1.1f);
-        vel.x = new ParticleSystem.MinMaxCurve(0f);
-        vel.z = new ParticleSystem.MinMaxCurve(0f);
-        embers.transform.position = new Vector3(0, .5f, 0);
-    }
-
     void MakeFire(Vector3 pos)
     {
-        var ps = MakeParticles("Fire", 90, new Color(1f, .48f, .12f, .85f), .55f, 1.6f, .75f,
+        var ps = MakeParticles("Fire", 55, new Color(1f, .48f, .12f, .85f), .55f, 1.6f, .75f,
                                new Vector3(1.6f, .4f, 1.6f), false);
         var main = ps.main; main.startSize = new ParticleSystem.MinMaxCurve(.35f, .8f);
         var col = ps.colorOverLifetime; col.enabled = true;
@@ -399,7 +362,7 @@ public class Game : MonoBehaviour
         vel.z = new ParticleSystem.MinMaxCurve(0f);
         ps.transform.position = pos + Vector3.up * .25f;
         // smoke
-        var smoke = MakeParticles("Smoke", 40, new Color(.12f, .12f, .15f, .35f), 1.5f, 1f, 3.4f,
+        var smoke = MakeParticles("Smoke", 22, new Color(.12f, .12f, .15f, .35f), 1.5f, 1f, 3.4f,
                                   new Vector3(1.4f, .5f, 1.4f), false);
         var svel = smoke.velocityOverLifetime; svel.enabled = true;
         svel.space = ParticleSystemSimulationSpace.World;
@@ -417,10 +380,11 @@ public class Game : MonoBehaviour
         cam = camGo.AddComponent<Camera>();
         camT = camGo.transform;
         cam.fieldOfView = 72f;
-        cam.nearClipPlane = .05f; cam.farClipPlane = 160f;
-        cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.025f, 0.04f, 0.075f);
-        cam.allowHDR = true;
+        cam.nearClipPlane = .05f; cam.farClipPlane = 240f;
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.backgroundColor = new Color(0.45f, 0.68f, 0.98f);
+        cam.allowHDR = false;
+        cam.useOcclusionCulling = true;
         camGo.AddComponent<AudioListener>();
         var post = camGo.AddComponent<PostFX>();
         post.Init();
@@ -472,9 +436,6 @@ public class Game : MonoBehaviour
             pool[i] = gameObject.AddComponent<AudioSource>();
             pool[i].playOnAwake = false;
         }
-        rainSrc = gameObject.AddComponent<AudioSource>();
-        rainSrc.clip = Clip("rain_loop"); rainSrc.loop = true; rainSrc.volume = .5f;
-        rainSrc.playOnAwake = false;
     }
 
     AudioClip Clip(string n)
@@ -535,9 +496,116 @@ public class Game : MonoBehaviour
         rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = new Vector2(.5f, .5f);
         rt.anchoredPosition = pos; rt.sizeDelta = sz;
         var hb = go.AddComponent<HoldButton>();
-        hb.onDown = onDown; hb.onUp = onUp;
+        hb.onDown = onDown; hb.onUp = onUp; hb.img = img; hb.baseColor = bg;
         MakeText(go.transform, label, size, Color.white, TextAnchor.MiddleCenter,
                  Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        return hb;
+    }
+
+    // --- procedural circular button sprites with icons ---
+    static float Smooth(float a, float b, float x)
+    { float t = Mathf.Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+
+    // icon kinds: 0 bullet/target, 1 magazine, 2 heal cross, 3 pause, 4 plain circle
+    Sprite CircleSprite(Color fill, Color ring, int icon)
+    {
+        const int N = 256;
+        var tex = new Texture2D(N, N, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+        {
+            float u = (x + .5f) / N * 2f - 1f, v = (y + .5f) / N * 2f - 1f;
+            float d = Mathf.Sqrt(u * u + v * v);
+            float alpha = 1f - Smooth(.965f, 1f, d);
+            Color c = fill;
+            // outer ring + inner highlight ring
+            float ringF = Smooth(.86f, .90f, d) * (1f - Smooth(.955f, .985f, d));
+            c = Color.Lerp(c, ring, ringF);
+            float hi = (1f - Smooth(.80f, .86f, d)) * Smooth(.74f, .80f, d);
+            c = Color.Lerp(c, new Color(1, 1, 1, 1), hi * .18f);
+            // soft top light
+            c = Color.Lerp(c, Color.white, Mathf.Clamp01(v) * .10f * (1f - d));
+            float iconA = IconAlpha(icon, u, v);
+            if (iconA > 0f) c = Color.Lerp(c, Color.white, iconA);
+            c.a = alpha * Mathf.Lerp(fill.a, 1f, Mathf.Max(ringF, iconA));
+            tex.SetPixel(x, y, c);
+        }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(.5f, .5f), N);
+    }
+
+    static float RectA(float u, float v, float x0, float x1, float y0, float y1, float r)
+    {
+        float dx = Mathf.Max(Mathf.Max(x0 - u, u - x1), 0f);
+        float dy = Mathf.Max(Mathf.Max(y0 - v, v - y1), 0f);
+        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+        bool inside = u >= x0 && u <= x1 && v >= y0 && v <= y1;
+        return inside ? 1f : 1f - Smooth(r * .6f, r, dist);
+    }
+
+    static float IconAlpha(int icon, float u, float v)
+    {
+        if (icon == 0) // bullet inside target ring
+        {
+            float d = Mathf.Sqrt(u * u + v * v);
+            float ringA = Smooth(.40f, .44f, d) * (1f - Smooth(.52f, .56f, d));
+            float ticks = 0f;
+            if (Mathf.Abs(u) < .045f && Mathf.Abs(v) > .56f && Mathf.Abs(v) < .72f) ticks = 1f;
+            if (Mathf.Abs(v) < .045f && Mathf.Abs(u) > .56f && Mathf.Abs(u) < .72f) ticks = 1f;
+            // bullet: pointed tip up, body, base
+            float bullet = 0f;
+            if (v > -.34f && v < .30f && Mathf.Abs(u) < .115f) bullet = 1f;
+            if (v >= .30f && v < .52f && Mathf.Abs(u) < .115f * (1f - (v - .30f) / .22f)) bullet = 1f;
+            float baseA = RectA(u, v, -.16f, .16f, -.46f, -.36f, .03f);
+            return Mathf.Max(Mathf.Max(ringA, ticks), Mathf.Max(bullet, baseA));
+        }
+        if (icon == 1) // curved magazine with bullets
+        {
+            float a = 0f;
+            // magazine body: slanted rounded bar
+            float rot = (u * .82f + v * .57f), across = (-u * .57f + v * .82f);
+            if (rot > -.52f && rot < .34f && Mathf.Abs(across + rot * rot * .35f) < .17f) a = 1f;
+            // feed lips
+            a = Mathf.Max(a, RectA(u, v, -.02f, .34f, .30f, .44f, .04f));
+            // bullet tips above
+            float b1 = RectA(u, v, .04f, .15f, .44f, .60f, .05f);
+            float b2 = RectA(u, v, .19f, .30f, .44f, .58f, .05f);
+            // ribs (cut lines handled by caller contrast: keep simple)
+            return Mathf.Max(a, Mathf.Max(b1, b2));
+        }
+        if (icon == 2) // heal cross in ring
+        {
+            float d = Mathf.Sqrt(u * u + v * v);
+            float ringA = Smooth(.52f, .56f, d) * (1f - Smooth(.64f, .68f, d));
+            float cross = Mathf.Max(RectA(u, v, -.14f, .14f, -.42f, .42f, .05f),
+                                    RectA(u, v, -.42f, .42f, -.14f, .14f, .05f));
+            return Mathf.Max(ringA, cross);
+        }
+        if (icon == 3) // pause bars
+        {
+            return Mathf.Max(RectA(u, v, -.30f, -.10f, -.34f, .34f, .05f),
+                             RectA(u, v, .10f, .30f, -.34f, .34f, .05f));
+        }
+        return 0f;
+    }
+
+    HoldButton MakeCircleButton(Transform parent, string label, Color fill, Color ring, int icon,
+                                Vector2 anchor, Vector2 pos, float diameter,
+                                System.Action onDown, System.Action onUp = null)
+    {
+        var go = new GameObject("Btn_" + label);
+        go.transform.SetParent(parent, false);
+        var img = go.AddComponent<Image>();
+        img.sprite = CircleSprite(fill, ring, icon);
+        img.color = Color.white;
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = new Vector2(.5f, .5f);
+        rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(diameter, diameter);
+        var hb = go.AddComponent<HoldButton>();
+        hb.onDown = onDown; hb.onUp = onUp; hb.img = img; hb.baseColor = Color.white;
+        if (!string.IsNullOrEmpty(label))
+            MakeText(go.transform, label, 21, Color.white, TextAnchor.LowerCenter,
+                     Vector2.zero, Vector2.one, new Vector2(0, 6), Vector2.zero);
         return hb;
     }
 
@@ -587,28 +655,36 @@ public class Game : MonoBehaviour
                               new Vector2(.2f, .62f), new Vector2(.8f, .8f), Vector2.zero, Vector2.zero);
 
         // joystick visuals
-        joyBase = MakeImage(hudRoot.transform, new Color(1, 1, 1, .13f), Vector2.zero, Vector2.zero,
+        joyBase = MakeImage(hudRoot.transform, Color.white, Vector2.zero, Vector2.zero,
                             Vector2.zero, Vector2.zero).gameObject;
+        joyBase.GetComponent<Image>().sprite =
+            CircleSprite(new Color(.05f, .1f, .18f, .30f), new Color(1, 1, 1, .55f), 4);
         var jb = joyBase.GetComponent<RectTransform>();
         jb.pivot = new Vector2(.5f, .5f); jb.sizeDelta = new Vector2(190, 190);
-        joyKnob = MakeImage(hudRoot.transform, new Color(1, 1, 1, .3f), Vector2.zero, Vector2.zero,
+        joyKnob = MakeImage(hudRoot.transform, Color.white, Vector2.zero, Vector2.zero,
                             Vector2.zero, Vector2.zero).gameObject;
+        joyKnob.GetComponent<Image>().sprite =
+            CircleSprite(new Color(1, 1, 1, .38f), new Color(1, 1, 1, .8f), 4);
         var jk = joyKnob.GetComponent<RectTransform>();
         jk.pivot = new Vector2(.5f, .5f); jk.sizeDelta = new Vector2(84, 84);
         joyBase.SetActive(false); joyKnob.SetActive(false);
 
-        // action buttons (right side)
-        MakeButton(hudRoot.transform, "آتش", 34, new Color(.75f, .14f, .1f, .82f),
-                   new Vector2(1, 0), new Vector2(-120, 130), new Vector2(170, 170),
+        // action buttons (right side): circular, icon, semi-transparent
+        MakeCircleButton(hudRoot.transform, "آتش",
+                   new Color(.72f, .13f, .09f, .62f), new Color(1f, .55f, .42f, .95f), 0,
+                   new Vector2(1, 0), new Vector2(-118, 128), 168f,
                    () => fireDown = true, () => fireDown = false);
-        MakeButton(hudRoot.transform, "خشاب", 26, new Color(.12f, .16f, .28f, .85f),
-                   new Vector2(1, 0), new Vector2(-268, 92), new Vector2(112, 112),
+        MakeCircleButton(hudRoot.transform, "خشاب",
+                   new Color(.08f, .14f, .26f, .60f), new Color(.55f, .75f, 1f, .95f), 1,
+                   new Vector2(1, 0), new Vector2(-262, 88), 112f,
                    () => StartReload());
-        MakeButton(hudRoot.transform, "درمان", 26, new Color(.1f, .42f, .2f, .85f),
-                   new Vector2(1, 0), new Vector2(-120, 292), new Vector2(112, 112),
+        MakeCircleButton(hudRoot.transform, "درمان",
+                   new Color(.07f, .38f, .18f, .60f), new Color(.5f, 1f, .65f, .95f), 2,
+                   new Vector2(1, 0), new Vector2(-118, 288), 112f,
                    () => UseHeal());
-        MakeButton(hudRoot.transform, "❚❚", 26, new Color(0, 0, 0, .5f),
-                   new Vector2(0, 1), new Vector2(36, -32), new Vector2(56, 56),
+        MakeCircleButton(hudRoot.transform, "",
+                   new Color(.04f, .07f, .12f, .55f), new Color(1, 1, 1, .8f), 3,
+                   new Vector2(0, 1), new Vector2(38, -34), 58f,
                    () => { if (state == State.Playing) PauseGame(); });
 
         // menu overlay
@@ -616,9 +692,9 @@ public class Game : MonoBehaviour
         var mRt = menuRoot.AddComponent<RectTransform>();
         mRt.anchorMin = Vector2.zero; mRt.anchorMax = Vector2.one;
         mRt.offsetMin = Vector2.zero; mRt.offsetMax = Vector2.zero;
-        menuPanel = MakeImage(menuRoot.transform, new Color(.01f, .02f, .05f, .72f),
+        menuPanel = MakeImage(menuRoot.transform, new Color(.02f, .08f, .18f, .55f),
                               Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        titleText = MakeText(menuRoot.transform, "باران سیاه", 92, new Color(.92f, .95f, 1f),
+        titleText = MakeText(menuRoot.transform, "باران سیاه", 92, Color.white,
                              TextAnchor.MiddleCenter, new Vector2(.1f, .58f), new Vector2(.9f, .92f),
                              Vector2.zero, Vector2.zero);
         subText = MakeText(menuRoot.transform, "", 30, new Color(.8f, .86f, .95f),
@@ -643,7 +719,7 @@ public class Game : MonoBehaviour
         else
         {
             titleText.text = Fa("باران سیاه");
-            subText.text = Fa("خیابان سوخته، باران و زامبی‌ها...\nبا جوی‌استیک حرکت کن، با کشیدن صفحه نشانه بگیر");
+            subText.text = Fa("خیابان آفتابی و زامبی‌ها...\nبا جوی‌استیک حرکت کن، با کشیدن صفحه نشانه بگیر");
             btnText.text = Fa("شروع بازی");
         }
     }
@@ -675,7 +751,6 @@ public class Game : MonoBehaviour
         playerPos = new Vector3(0, 0, -34); yaw = 0; pitch = 0;
         state = State.Playing; Time.timeScale = 1f;
         menuRoot.SetActive(false); hudRoot.SetActive(true);
-        if (!rainSrc.isPlaying) rainSrc.Play();
         Play("start", .9f);
         NextWave();
         UpdateHUD();
@@ -885,7 +960,6 @@ public class Game : MonoBehaviour
         {
             health = 0;
             Play("gameover", 1f);
-            if (rainSrc.isPlaying) rainSrc.Stop();
             ShowMenu(true);
         }
         UpdateHUD();
@@ -899,10 +973,7 @@ public class Game : MonoBehaviour
         float dt = Time.deltaTime;
         // ambient animation always
         foreach (var l in fireLights)
-            l.intensity = 2.4f + Mathf.Sin(Time.time * 11f + l.GetInstanceID()) * .55f + Random.Range(-.25f, .25f);
-        UpdateLightning(dt);
-        if (rain != null && camT != null)
-            rain.transform.position = new Vector3(playerPos.x, 17f, playerPos.z + 6f);
+            l.intensity = 1.05f + Mathf.Sin(Time.time * 11f + l.GetInstanceID()) * .25f + Random.Range(-.12f, .12f);
         AdaptQuality(dt);
 
         if (state != State.Playing) { UpdateCamera(dt); return; }
@@ -1063,35 +1134,6 @@ public class Game : MonoBehaviour
             glow.color = new Color(1f, .82f, .45f, 0f);
     }
 
-    void UpdateLightning(float dt)
-    {
-        lightningT -= dt;
-        if (lightningT <= 0f)
-        {
-            lightningT = Random.Range(7f, 16f);
-            flashT = .32f;
-            StartCoroutine(ThunderCo());
-        }
-        if (flashT > 0f)
-        {
-            flashT -= dt;
-            float f = flashT > .18f ? 2.6f : (flashT > .1f ? .6f : 1.9f);
-            moon.intensity = .85f + f;
-            RenderSettings.fogColor = new Color(.035f + f * .05f, .05f + f * .06f, .09f + f * .09f);
-        }
-        else
-        {
-            moon.intensity = .85f;
-            RenderSettings.fogColor = new Color(0.035f, 0.05f, 0.09f);
-        }
-    }
-
-    IEnumerator ThunderCo()
-    {
-        yield return new WaitForSeconds(Random.Range(.5f, 1.4f));
-        if (state == State.Playing || state == State.Menu) Play("thunder", .85f);
-    }
-
     void AdaptQuality(float dt)
     {
         fpsAcc += dt; fpsFrames++; fpsTimer += dt;
@@ -1115,26 +1157,26 @@ public class Game : MonoBehaviour
     {
         if (qualityLevel == 2)
         {
-            QualitySettings.shadowDistance = 70f;
-            QualitySettings.antiAliasing = 2;
-            if (rain != null) { var e = rain.emission; e.rateOverTime = 1880f; }
-            if (embers != null) embers.gameObject.SetActive(true);
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowDistance = 95f;
+            QualitySettings.shadowResolution = ShadowResolution.High;
+            QualitySettings.antiAliasing = 4;
+            QualitySettings.pixelLightCount = 2;
         }
         else if (qualityLevel == 1)
         {
-            QualitySettings.shadowDistance = 42f;
-            QualitySettings.antiAliasing = 0;
-            if (rain != null) { var e = rain.emission; e.rateOverTime = 950f; }
-            if (embers != null) embers.gameObject.SetActive(true);
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowDistance = 55f;
+            QualitySettings.shadowResolution = ShadowResolution.Medium;
+            QualitySettings.antiAliasing = 2;
+            QualitySettings.pixelLightCount = 2;
         }
         else
         {
             QualitySettings.shadows = ShadowQuality.Disable;
             QualitySettings.antiAliasing = 0;
-            if (rain != null) { var e = rain.emission; e.rateOverTime = 480f; }
-            if (embers != null) embers.gameObject.SetActive(false);
+            QualitySettings.pixelLightCount = 1;
         }
-        if (qualityLevel > 0) QualitySettings.shadows = ShadowQuality.All;
     }
 }
 
@@ -1150,9 +1192,21 @@ public class Billboard : MonoBehaviour
 public class HoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
 {
     public System.Action onDown, onUp;
-    public void OnPointerDown(PointerEventData e) { if (onDown != null) onDown(); }
-    public void OnPointerUp(PointerEventData e) { if (onUp != null) onUp(); }
-    public void OnPointerExit(PointerEventData e) { if (onUp != null) onUp(); }
+    public Image img; public Color baseColor = Color.white;
+    public void OnPointerDown(PointerEventData e)
+    {
+        if (img != null) img.color = new Color(baseColor.r * 1.35f, baseColor.g * 1.35f, baseColor.b * 1.35f, baseColor.a);
+        transform.localScale = Vector3.one * .93f;
+        if (onDown != null) onDown();
+    }
+    void Release()
+    {
+        if (img != null) img.color = baseColor;
+        transform.localScale = Vector3.one;
+        if (onUp != null) onUp();
+    }
+    public void OnPointerUp(PointerEventData e) { Release(); }
+    public void OnPointerExit(PointerEventData e) { Release(); }
 }
 
 public class Pickup : MonoBehaviour

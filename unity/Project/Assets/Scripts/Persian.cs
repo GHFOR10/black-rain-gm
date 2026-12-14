@@ -63,6 +63,20 @@ public static class Persian
             src.Append(c >= '0' && c <= '9' ? (char)('۰' + (c - '0')) : c);
         s = src.ToString();
 
+        // lam-alef ligature (font lacks FEFD/FEFE, has FEFB/FEFC)
+        var lig = new StringBuilder();
+        for (int i = 0; i < s.Length; i++)
+        {
+            if (s[i] == 'ل' && i + 1 < s.Length && s[i + 1] == 'ا')
+            {
+                bool prevJoins = i > 0 && IsLetter(s[i - 1]) && Map[s[i - 1]].Dual;
+                lig.Append(prevJoins ? (char)0xFEFC : (char)0xFEFB);
+                i++;
+            }
+            else lig.Append(s[i]);
+        }
+        s = lig.ToString();
+
         int n = s.Length;
         var shaped = new char[n];
         for (int i = 0; i < n; i++)
@@ -75,6 +89,10 @@ public static class Persian
             shaped[i] = prevJoins && nextJoins ? f.Med
                       : prevJoins ? f.Fin
                       : nextJoins ? f.Ini : f.Iso;
+            // font fix: و isolated/final presentation glyphs are wrong (render as ه);
+            // FEED maps to the true و glyph in this font
+            if (c == 'و') shaped[i] = (char)0xFEED;
+            if (c == 'ه' && !prevJoins && nextJoins) shaped[i] = (char)0xFEE9;
         }
         // reverse to visual order, preserving digit/latin runs
         var result = new StringBuilder();

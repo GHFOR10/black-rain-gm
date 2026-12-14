@@ -24,7 +24,7 @@ act_theme = thm.group(1) if thm else "@style/UnityThemeSelector"
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ghfor10.blackrainunity"
-    android:versionCode="1" android:versionName="1.0"
+    android:versionCode="2" android:versionName="1.1"
     android:installLocation="preferExternal">
   <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="35" />
 {perms}

@@ -11,8 +11,8 @@ public static class BuildScript
         PlayerSettings.companyName = "GM";
         PlayerSettings.productName = "باران سیاه";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.ghfor10.blackrainunity");
-        PlayerSettings.bundleVersion = "1.0";
-        PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.bundleVersion = "1.1";
+        PlayerSettings.Android.bundleVersionCode = 2;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel35;
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
@@ -32,11 +32,30 @@ public static class BuildScript
         // AlwaysIncluded shaders (runtime Shader.Find must not be stripped)
         var gs = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
         var arr = gs.FindProperty("m_AlwaysIncludedShaders");
-        string[] shaderNames = { "Standard", "Sprites/Default", "Particles/Standard Unlit", "BlackRain/Post", "UI/Default" };
+        string[] shaderNames = { "Standard", "Sprites/Default", "Particles/Standard Unlit", "BlackRain/Post", "UI/Default", "Skybox/Procedural" };
         arr.arraySize = shaderNames.Length;
         for (int i = 0; i < shaderNames.Length; i++)
             arr.GetArrayElementAtIndex(i).objectReferenceValue = Shader.Find(shaderNames[i]);
         gs.ApplyModifiedProperties();
+
+        // SFG2-style optimization: ASTC compressed textures on Android
+        EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+        foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/Textures" }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) continue;
+            imp.mipmapEnabled = true;
+            imp.anisoLevel = 4;
+            imp.filterMode = FilterMode.Trilinear;
+            var ps = imp.GetPlatformTextureSettings("Android");
+            ps.overridden = true;
+            ps.format = TextureImporterFormat.ASTC_6x6;
+            ps.compressionQuality = 100;
+            ps.maxTextureSize = 2048;
+            imp.SetPlatformTextureSettings(ps);
+            imp.SaveAndReimport();
+        }
 
         // icon
         var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/icon.png");
@@ -83,7 +102,8 @@ public static class BuildScript
         Setup();
         string outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Build"));
         Directory.CreateDirectory(outDir);
-        string apk = Path.Combine(outDir, "black-rain-unity.apk");
+        EditorUserBuildSettings.exportAsGoogleAndroidProject = true;
+        string apk = Path.Combine(outDir, "GradleProject");
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Scenes/Main.unity" },
